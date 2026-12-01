@@ -14,6 +14,7 @@ A lightweight, dependency-minimal SDK written in pure Java 8+ that lets you mana
 - [Client Configuration](#client-configuration)
 - [API Reference](#api-reference)
   - [Devices](#devices)
+  - [Reservations](#reservations)
 - [Model Reference](#model-reference)
 - [Error Handling](#error-handling)
 - [License](#license)
@@ -207,6 +208,96 @@ do {
     page++;
 } while (!current.isLast());
 ```
+
+### Reservations
+
+A reservation holds a device for your client during a future time window. While the window is
+active, the device can only be allocated with the reservation's code.
+
+> Reservations belong to the API client, not to an end user. If one client serves several users,
+> keep the owner of each `reservationCode` in your own application.
+
+#### `client.reservations().create(DeviceReservationRequest)`
+
+```java
+import io.testinium.devicepark.model.reservations.DeviceReservationRequest;
+import io.testinium.devicepark.model.reservations.Reservation;
+
+Instant startsAt = Instant.parse("2026-12-03T10:00:00Z");
+
+Reservation reservation = client.reservations().create(
+        DeviceReservationRequest.builder()
+                .deviceSerial("R58M123ABC")
+                .devicePoolId("your-pool-id")              // optional
+                .startsAt(startsAt)
+                .endsAt(startsAt.plus(1, ChronoUnit.HOURS))
+                .build()
+);
+
+String reservationCode = reservation.reservationCode();
+```
+
+The server rejects the request when:
+
+- `startsAt` is in the past, is not before `endsAt`, or `endsAt` is more than 10 days ahead
+- the duration exceeds the pool's max allocation duration (2 hours when no pool is given)
+- reservations are not enabled for your client on the device
+- the time range overlaps another scheduled reservation of the device
+- the device is busy and `startsAt` is earlier than the end of its current allocation
+
+#### `client.reservations().list(ReservationSearchRequest)`
+
+Returns only your client's reservations. Filters: `SERIAL`, `RESERVATION_CODE`, `STATUS`, `USAGE`.
+The server sorts by `ID` only.
+
+```java
+import io.testinium.devicepark.model.common.SearchOperation;
+import io.testinium.devicepark.model.reservations.ReservationFilter;
+import io.testinium.devicepark.model.reservations.ReservationSearchRequest;
+import io.testinium.devicepark.model.reservations.ReservationStatus;
+
+PageDto<Reservation> scheduled = client.reservations().list(
+        ReservationSearchRequest.builder()
+                .addFilter(ReservationFilter.SERIAL, "R58M123ABC", SearchOperation.EQUAL)
+                .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+                .build()
+);
+```
+
+#### `client.reservations().listBySerial(String deviceSerial)` and `listByCode(String reservationCode)`
+
+Shortcuts that return the first page (default size `20`, newest first) filtered by device serial or
+reservation code. Use `list(ReservationSearchRequest)` to page through results or add other filters.
+
+```java
+PageDto<Reservation> byDevice = client.reservations().listBySerial("R58M123ABC");
+PageDto<Reservation> byCode = client.reservations().listByCode(reservationCode);
+```
+
+#### `client.reservations().cancel(String reservationCode)`
+
+Cancels a `SCHEDULED` reservation. The device is no longer blocked for that range.
+
+```java
+client.reservations().cancel(reservationCode);
+```
+
+#### Allocating a reserved device
+
+Send the reservation code with the allocation request once the window has started:
+
+```java
+Allocation allocation = client.allocations().create(
+        DeviceAllocationRequest.builder()
+                .serial("R58M123ABC")
+                .devicePoolId("your-pool-id")
+                .reservationCode(reservationCode)
+                .build()
+);
+```
+
+Allocations on a device end at least 5 minutes before its next reservation starts, and no new
+allocation is accepted when the next reservation starts within 5 minutes.
 
 ---
 
