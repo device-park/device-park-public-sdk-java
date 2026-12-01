@@ -264,15 +264,14 @@ PageDto<Reservation> scheduled = client.reservations().list(
 );
 ```
 
-#### `client.reservations().get(String reservationCode)` and `listScheduled(String deviceSerial)`
+#### `client.reservations().listBySerial(String deviceSerial)` and `listByCode(String reservationCode)`
 
-Shortcuts for the two most common lookups. `get` returns `Optional.empty()` when your client has no
-reservation with that code. `listScheduled` reads every page and returns the device's `SCHEDULED`
-reservations (the active one and the upcoming ones) that belong to your client.
+Shortcuts that return the first page (default size `20`, newest first) filtered by device serial or
+reservation code. Use `list(ReservationSearchRequest)` to page through results or add other filters.
 
 ```java
-Optional<Reservation> byCode = client.reservations().get(reservationCode);
-List<Reservation> scheduled = client.reservations().listScheduled("R58M123ABC");
+PageDto<Reservation> byDevice = client.reservations().listBySerial("R58M123ABC");
+PageDto<Reservation> byCode = client.reservations().listByCode(reservationCode);
 ```
 
 #### `client.reservations().cancel(String reservationCode)`

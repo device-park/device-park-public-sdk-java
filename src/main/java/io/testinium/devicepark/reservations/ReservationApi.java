@@ -13,14 +13,10 @@ import io.testinium.devicepark.model.reservations.Reservation;
 import io.testinium.devicepark.model.reservations.ReservationFilter;
 import io.testinium.devicepark.model.reservations.ReservationFilterRequest;
 import io.testinium.devicepark.model.reservations.ReservationSearchRequest;
-import io.testinium.devicepark.model.reservations.ReservationStatus;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.IntStream;
 
 /**
  * API service for device reservations.
@@ -46,7 +42,6 @@ import java.util.stream.IntStream;
 public final class ReservationApi {
 
     private static final String RESERVATION_PATH = "/allocation/api/v1/public/reservations";
-    private static final int SCHEDULED_PAGE_SIZE = 100;
 
     private final DeviceParkHttpClient deviceParkHttpClient;
 
@@ -125,56 +120,26 @@ public final class ReservationApi {
     }
 
     /**
-     * Finds one of the authenticated client's reservations by its code.
-     *
-     * <p>Reservations of other clients are not visible, so a code that belongs to another
-     * client yields an empty result.</p>
-     *
-     * @param reservationCode code returned when the reservation was created
-     * @return the reservation, or empty if the client has no reservation with this code
-     * @throws IllegalArgumentException if {@code reservationCode} is null or blank
+     * Lists reservations for the given device serial number.
      */
-    public Optional<Reservation> get(String reservationCode) {
-        if (isBlank(reservationCode)) {
-            throw new IllegalArgumentException("reservationCode cannot be null or empty");
+    public PageDto<Reservation> listBySerial(String deviceSerial) {
+        if (deviceSerial == null || deviceSerial.trim().isEmpty()) {
+            throw new IllegalArgumentException("deviceSerial cannot be blank");
         }
-        List<Reservation> data = list(ReservationSearchRequest.builder()
-                .size(1)
-                .addFilter(ReservationFilter.RESERVATION_CODE, reservationCode, SearchOperation.EQUAL)
-                .build()).data();
-        return data == null || data.isEmpty() ? Optional.empty() : Optional.of(data.get(0));
+        return list(ReservationSearchRequest.builder()
+                .addFilter(ReservationFilter.SERIAL, deviceSerial, SearchOperation.EQUAL)
+                .build());
     }
 
     /**
-     * Returns every {@code SCHEDULED} reservation of a device, both the one whose window is
-     * currently open and the upcoming ones, reading all result pages.
-     *
-     * <p>Only the authenticated client's own reservations are returned. Reservations other
-     * clients hold on the same device are not visible, although DevicePark still enforces
-     * them on allocation.</p>
-     *
-     * @param deviceSerial serial of the device
-     * @return the device's scheduled reservations, in the server's order (newest created first)
-     * @throws IllegalArgumentException if {@code deviceSerial} is null or blank
+     * Lists reservations filtered by reservation code.
      */
-    public List<Reservation> listScheduled(String deviceSerial) {
-        if (isBlank(deviceSerial)) {
-            throw new IllegalArgumentException("deviceSerial cannot be null or empty");
+    public PageDto<Reservation> listByCode(String reservationCode) {
+        if (reservationCode == null || reservationCode.trim().isEmpty()) {
+            throw new IllegalArgumentException("reservationCode cannot be blank");
         }
-        PageDto<Reservation> firstPage = scheduledPage(deviceSerial, 0);
-        List<Reservation> reservations = new ArrayList<>(firstPage.data());
-        IntStream.range(1, firstPage.totalPages())
-                .mapToObj(page -> scheduledPage(deviceSerial, page).data())
-                .forEach(reservations::addAll);
-        return reservations;
-    }
-
-    private PageDto<Reservation> scheduledPage(String deviceSerial, int page) {
         return list(ReservationSearchRequest.builder()
-                .page(page)
-                .size(SCHEDULED_PAGE_SIZE)
-                .addFilter(ReservationFilter.SERIAL, deviceSerial, SearchOperation.EQUAL)
-                .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+                .addFilter(ReservationFilter.RESERVATION_CODE, reservationCode, SearchOperation.EQUAL)
                 .build());
     }
 
