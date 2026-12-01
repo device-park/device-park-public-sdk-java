@@ -15,7 +15,11 @@ import io.testinium.devicepark.model.reservations.ReservationUsage;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -178,20 +182,100 @@ class ReservationApiTest {
         assertFalse(withoutCode.contains("reservationCode"));
     }
 
+    @Test
+    void getFindsReservationByCode() {
+        RecordingHttpClient http = new RecordingHttpClient(page(0, 1, RESERVATION_JSON));
+
+        Optional<Reservation> reservation = new ReservationApi(http).get("3f2b6c1e-9a4d-4c55-8f0e-1d2c3b4a5e6f");
+
+        assertTrue(reservation.isPresent());
+        assertEquals("R58M123ABC", reservation.get().deviceSerial());
+        assertEquals("https://dp.example" + PATH
+                        + "?sorting.page=0&sorting.size=1&sorting.sortBy=ID&sorting.direction=DESC"
+                        + "&filters%5B0%5D.key=RESERVATION_CODE"
+                        + "&filters%5B0%5D.value=3f2b6c1e-9a4d-4c55-8f0e-1d2c3b4a5e6f"
+                        + "&filters%5B0%5D.operation=EQUAL",
+                http.buildUri("https://dp.example", http.path, http.queryParams).toString());
+    }
+
+    @Test
+    void getReturnsEmptyForUnknownCode() {
+        RecordingHttpClient http = new RecordingHttpClient(page(0, 0));
+
+        assertFalse(new ReservationApi(http).get("unknown").isPresent());
+    }
+
+    @Test
+    void getRejectsBlankCode() {
+        RecordingHttpClient http = new RecordingHttpClient(page(0, 0));
+
+        assertThrows(IllegalArgumentException.class, () -> new ReservationApi(http).get(" "));
+        assertNull(http.method);
+    }
+
+    @Test
+    void listScheduledReadsEveryPage() {
+        String second = RESERVATION_JSON.replace("3f2b6c1e-9a4d-4c55-8f0e-1d2c3b4a5e6f", "second-code");
+        RecordingHttpClient http = new RecordingHttpClient(
+                page(0, 2, RESERVATION_JSON),
+                page(1, 2, second));
+
+        List<Reservation> scheduled = new ReservationApi(http).listScheduled("R58M123ABC");
+
+        assertEquals(2, scheduled.size());
+        assertEquals("second-code", scheduled.get(1).reservationCode());
+        assertEquals(2, http.getQueries.size());
+        for (int page = 0; page < 2; page++) {
+            assertEquals("https://dp.example" + PATH
+                            + "?sorting.page=" + page + "&sorting.size=100&sorting.sortBy=ID&sorting.direction=DESC"
+                            + "&filters%5B0%5D.key=SERIAL&filters%5B0%5D.value=R58M123ABC&filters%5B0%5D.operation=EQUAL"
+                            + "&filters%5B1%5D.key=STATUS&filters%5B1%5D.value=SCHEDULED&filters%5B1%5D.operation=EQUAL",
+                    http.buildUri("https://dp.example", PATH, http.getQueries.get(page)).toString());
+        }
+    }
+
+    @Test
+    void listScheduledStopsWhenThereIsNothingScheduled() {
+        RecordingHttpClient http = new RecordingHttpClient(page(0, 0));
+
+        assertTrue(new ReservationApi(http).listScheduled("R58M123ABC").isEmpty());
+        assertEquals(1, http.getQueries.size());
+    }
+
+    @Test
+    void listScheduledRejectsBlankSerial() {
+        RecordingHttpClient http = new RecordingHttpClient(page(0, 0));
+
+        assertThrows(IllegalArgumentException.class, () -> new ReservationApi(http).listScheduled(null));
+        assertNull(http.method);
+    }
+
+    private static String page(int page, int totalPages, String... reservations) {
+        return "{\"size\":100,\"page\":" + page + ",\"totalPages\":" + totalPages
+                + ",\"totalElements\":" + reservations.length + ",\"data\":[" + String.join(",", reservations) + "]}";
+    }
+
     /**
-     * Records the last request instead of sending it, and answers with a canned body.
+     * Records requests instead of sending them, and answers with canned bodies in order.
+     * The last body is repeated once the others are used up.
      */
     private static final class RecordingHttpClient extends DeviceParkHttpClient {
 
-        private final String responseBody;
+        private final String[] responseBodies;
+        private final List<Map<String, ?>> getQueries = new ArrayList<>();
+        private int calls;
         private String method;
         private String path;
         private Map<String, ?> queryParams;
         private String body;
 
-        RecordingHttpClient(String responseBody) {
+        RecordingHttpClient(String... responseBodies) {
             super("https://dp.example", 5, Credentials.of("client-id", "client-secret"));
-            this.responseBody = responseBody;
+            this.responseBodies = responseBodies;
+        }
+
+        private String nextResponse() {
+            return responseBodies[Math.min(calls++, responseBodies.length - 1)];
         }
 
         @Override
@@ -199,7 +283,8 @@ class ReservationApiTest {
             this.method = "GET";
             this.path = path;
             this.queryParams = queryParams;
-            return responseBody;
+            this.getQueries.add(new LinkedHashMap<>(queryParams));
+            return nextResponse();
         }
 
         @Override
@@ -207,14 +292,14 @@ class ReservationApiTest {
             this.method = "POST";
             this.path = path;
             this.body = body;
-            return responseBody;
+            return nextResponse();
         }
 
         @Override
         public String delete(String path, Map<String, String> headers) {
             this.method = "DELETE";
             this.path = path;
-            return responseBody;
+            return nextResponse();
         }
     }
 }

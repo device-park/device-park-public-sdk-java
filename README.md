@@ -243,6 +243,7 @@ The server rejects the request when:
 - the duration exceeds the pool's max allocation duration (2 hours when no pool is given)
 - reservations are not enabled for your client on the device
 - the time range overlaps another scheduled reservation of the device
+- the device is busy and `startsAt` is earlier than the end of its current allocation
 
 #### `client.reservations().list(ReservationSearchRequest)`
 
@@ -261,6 +262,17 @@ PageDto<Reservation> scheduled = client.reservations().list(
                 .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
                 .build()
 );
+```
+
+#### `client.reservations().get(String reservationCode)` and `listScheduled(String deviceSerial)`
+
+Shortcuts for the two most common lookups. `get` returns `Optional.empty()` when your client has no
+reservation with that code. `listScheduled` reads every page and returns the device's `SCHEDULED`
+reservations (the active one and the upcoming ones) that belong to your client.
+
+```java
+Optional<Reservation> byCode = client.reservations().get(reservationCode);
+List<Reservation> scheduled = client.reservations().listScheduled("R58M123ABC");
 ```
 
 #### `client.reservations().cancel(String reservationCode)`

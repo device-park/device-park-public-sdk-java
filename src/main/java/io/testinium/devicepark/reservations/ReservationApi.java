@@ -6,15 +6,20 @@ import io.testinium.devicepark.client.DeviceParkHttpClient;
 import io.testinium.devicepark.core.json.JsonMapper;
 import io.testinium.devicepark.model.allocation.DeviceAllocationRequest;
 import io.testinium.devicepark.model.common.PageDto;
+import io.testinium.devicepark.model.common.SearchOperation;
 import io.testinium.devicepark.model.common.Sorting;
 import io.testinium.devicepark.model.reservations.DeviceReservationRequest;
 import io.testinium.devicepark.model.reservations.Reservation;
+import io.testinium.devicepark.model.reservations.ReservationFilter;
 import io.testinium.devicepark.model.reservations.ReservationFilterRequest;
 import io.testinium.devicepark.model.reservations.ReservationSearchRequest;
+import io.testinium.devicepark.model.reservations.ReservationStatus;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * API service for device reservations.
@@ -40,6 +45,7 @@ import java.util.Map;
 public final class ReservationApi {
 
     private static final String RESERVATION_PATH = "/allocation/api/v1/public/reservations";
+    private static final int SCHEDULED_PAGE_SIZE = 100;
 
     private final DeviceParkHttpClient deviceParkHttpClient;
 
@@ -115,6 +121,61 @@ public final class ReservationApi {
         String response = deviceParkHttpClient.get(RESERVATION_PATH, qs);
         return JsonMapper.fromJson(response.getBytes(), new TypeReference<PageDto<Reservation>>() {
         });
+    }
+
+    /**
+     * Finds one of the authenticated client's reservations by its code.
+     *
+     * <p>Reservations of other clients are not visible, so a code that belongs to another
+     * client yields an empty result.</p>
+     *
+     * @param reservationCode code returned when the reservation was created
+     * @return the reservation, or empty if the client has no reservation with this code
+     * @throws IllegalArgumentException if {@code reservationCode} is null or blank
+     */
+    public Optional<Reservation> get(String reservationCode) {
+        if (isBlank(reservationCode)) {
+            throw new IllegalArgumentException("reservationCode cannot be null or empty");
+        }
+        List<Reservation> data = list(ReservationSearchRequest.builder()
+                .size(1)
+                .addFilter(ReservationFilter.RESERVATION_CODE, reservationCode, SearchOperation.EQUAL)
+                .build()).data();
+        return data == null || data.isEmpty() ? Optional.empty() : Optional.of(data.get(0));
+    }
+
+    /**
+     * Returns every {@code SCHEDULED} reservation of a device, both the one whose window is
+     * currently open and the upcoming ones, reading all result pages.
+     *
+     * <p>Only the authenticated client's own reservations are returned. Reservations other
+     * clients hold on the same device are not visible, although DevicePark still enforces
+     * them on allocation.</p>
+     *
+     * @param deviceSerial serial of the device
+     * @return the device's scheduled reservations, in the server's order (newest created first)
+     * @throws IllegalArgumentException if {@code deviceSerial} is null or blank
+     */
+    public List<Reservation> listScheduled(String deviceSerial) {
+        if (isBlank(deviceSerial)) {
+            throw new IllegalArgumentException("deviceSerial cannot be null or empty");
+        }
+        List<Reservation> result = new ArrayList<>();
+        int page = 0;
+        PageDto<Reservation> current;
+        do {
+            current = list(ReservationSearchRequest.builder()
+                    .page(page++)
+                    .size(SCHEDULED_PAGE_SIZE)
+                    .addFilter(ReservationFilter.SERIAL, deviceSerial, SearchOperation.EQUAL)
+                    .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+                    .build());
+            if (current.data() == null || current.data().isEmpty()) {
+                break;
+            }
+            result.addAll(current.data());
+        } while (!current.isLast());
+        return result;
     }
 
     /**

@@ -14,6 +14,8 @@ import java.time.Instant;
  *   <li>Reservations must be enabled for the client on the device, and the range must not
  *       overlap another scheduled reservation of the same device.</li>
  *   <li>When {@code devicePoolId} is set, the pool must belong to the client and contain the device.</li>
+ *   <li>A device that is busy now can still be reserved, but {@code startsAt} may not be earlier than
+ *       the end of its current allocation.</li>
  * </ul>
  *
  * <h2>Example</h2>
