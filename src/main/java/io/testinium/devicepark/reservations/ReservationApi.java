@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * API service for device reservations.
@@ -160,22 +161,21 @@ public final class ReservationApi {
         if (isBlank(deviceSerial)) {
             throw new IllegalArgumentException("deviceSerial cannot be null or empty");
         }
-        List<Reservation> result = new ArrayList<>();
-        int page = 0;
-        PageDto<Reservation> current;
-        do {
-            current = list(ReservationSearchRequest.builder()
-                    .page(page++)
-                    .size(SCHEDULED_PAGE_SIZE)
-                    .addFilter(ReservationFilter.SERIAL, deviceSerial, SearchOperation.EQUAL)
-                    .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
-                    .build());
-            if (current.data() == null || current.data().isEmpty()) {
-                break;
-            }
-            result.addAll(current.data());
-        } while (!current.isLast());
-        return result;
+        PageDto<Reservation> firstPage = scheduledPage(deviceSerial, 0);
+        List<Reservation> reservations = new ArrayList<>(firstPage.data());
+        IntStream.range(1, firstPage.totalPages())
+                .mapToObj(page -> scheduledPage(deviceSerial, page).data())
+                .forEach(reservations::addAll);
+        return reservations;
+    }
+
+    private PageDto<Reservation> scheduledPage(String deviceSerial, int page) {
+        return list(ReservationSearchRequest.builder()
+                .page(page)
+                .size(SCHEDULED_PAGE_SIZE)
+                .addFilter(ReservationFilter.SERIAL, deviceSerial, SearchOperation.EQUAL)
+                .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+                .build());
     }
 
     /**
