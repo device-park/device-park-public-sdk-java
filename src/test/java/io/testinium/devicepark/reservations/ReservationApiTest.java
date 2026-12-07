@@ -129,6 +129,22 @@ class ReservationApiTest {
     }
 
     @Test
+    void listSendsTimeFiltersAsIso8601() {
+        RecordingHttpClient http = new RecordingHttpClient(page());
+
+        new ReservationApi(http).list(ReservationSearchRequest.builder()
+                .addFilter(ReservationFilter.STARTS_AT, Instant.parse("2026-12-03T11:00:00Z"), SearchOperation.LESS_THAN)
+                .addFilter(ReservationFilter.ENDS_AT, Instant.parse("2026-12-03T10:00:00Z"), SearchOperation.GREATER_THAN)
+                .build());
+
+        assertEquals("https://dp.example" + PATH
+                        + "?sorting.page=0&sorting.size=20&sorting.sortBy=ID&sorting.direction=DESC"
+                        + "&filters%5B0%5D.key=STARTS_AT&filters%5B0%5D.value=2026-12-03T11%3A00%3A00Z&filters%5B0%5D.operation=LESS_THAN"
+                        + "&filters%5B1%5D.key=ENDS_AT&filters%5B1%5D.value=2026-12-03T10%3A00%3A00Z&filters%5B1%5D.operation=GREATER_THAN",
+                http.requestUri());
+    }
+
+    @Test
     void unknownStatusAndUsageDoNotBreakDeserialization() {
         String json = RESERVATION_JSON
                 .replace("\"SCHEDULED\"", "\"EXPIRED\"")
