@@ -7,6 +7,7 @@ import io.testinium.devicepark.client.DeviceParkHttpClient;
 import io.testinium.devicepark.core.util.Suppliers;
 import io.testinium.devicepark.management.devices.DevicesApi;
 import io.testinium.devicepark.management.pools.PoolsApi;
+import io.testinium.devicepark.reservations.ReservationApi;
 import io.testinium.devicepark.sessions.SessionApi;
 
 import java.io.Closeable;
@@ -18,7 +19,7 @@ import java.util.function.Supplier;
  *
  * <p>{@code DeviceParkApiClient} bundles modular API clients that provide
  * type-safe access to all public REST APIs of the Device Park platform
- * (devices, pools, allocations, sessions, applications) under a single interface.
+ * (devices, pools, allocations, reservations, sessions, applications) under a single interface.
  *
  * <h2>Features</h2>
  * <ul>
@@ -82,6 +83,11 @@ public class DeviceParkApiClient implements Closeable {
     protected final Supplier<AllocationApi> allocations;
 
     /**
+     * Lazy/memoized {@link ReservationApi} supplier.
+     */
+    protected final Supplier<ReservationApi> reservations;
+
+    /**
      * Lazy/memoized {@link SessionApi} supplier.
      */
     protected final Supplier<SessionApi> sessions;
@@ -107,6 +113,7 @@ public class DeviceParkApiClient implements Closeable {
         this.pools = Suppliers.memoize(() -> new PoolsApi(this.httpClient));
         this.devices = Suppliers.memoize(() -> new DevicesApi(this.httpClient, pools.get()));
         this.allocations = Suppliers.memoize(() -> new AllocationApi(this.httpClient));
+        this.reservations = Suppliers.memoize(() -> new ReservationApi(this.httpClient));
         this.sessions = Suppliers.memoize(() -> new SessionApi(this.httpClient));
         this.applications = Suppliers.memoize(() -> new ApplicationApi(this.httpClient));
     }
@@ -145,6 +152,16 @@ public class DeviceParkApiClient implements Closeable {
      */
     public AllocationApi allocations() {
         return allocations.get();
+    }
+
+    /**
+     * Provides access to the Device Reservation (Reservations) API.
+     *
+     * @return shared (memoized) {@link ReservationApi} instance
+     * @since 1.1.6
+     */
+    public ReservationApi reservations() {
+        return reservations.get();
     }
 
     /**

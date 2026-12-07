@@ -20,6 +20,13 @@ package io.testinium.devicepark.model.allocation;
  * <p>Must be between {@code 1} (highest) and {@code 5} (lowest);
  * defaults to {@code 3}.</p>
  *
+ * <h2>Reserved devices</h2>
+ * <p>While a device is inside an active reservation window, only the client that owns the
+ * reservation can allocate it, and only by sending the matching {@code reservationCode}
+ * together with the device {@code serial}. Without a reservation code, allocation is rejected
+ * for a device that is reserved for the current time, or whose next reservation starts within
+ * 5 minutes.</p>
+ *
  * @since 1.0.0
  */
 public class DeviceAllocationRequest {
@@ -30,6 +37,7 @@ public class DeviceAllocationRequest {
     private String platform;
     private String platformVersion;
     private String devicePoolId;
+    private String reservationCode;
     private Integer priority = 3;
     private RemoveAppSelection removeApps = RemoveAppSelection.NO_REMOVE;
 
@@ -79,6 +87,26 @@ public class DeviceAllocationRequest {
 
     public void setDevicePoolId(String devicePoolId) {
         this.devicePoolId = devicePoolId;
+    }
+
+    /**
+     * @return the reservation code sent with this allocation, or {@code null} for a regular allocation
+     * @since 1.1.6
+     */
+    public String getReservationCode() {
+        return reservationCode;
+    }
+
+    /**
+     * Sets the code of the reservation this allocation consumes.
+     *
+     * @param reservationCode code returned by
+     *                        {@link io.testinium.devicepark.reservations.ReservationApi#create reservation create};
+     *                        {@code null} for a regular allocation
+     * @since 1.1.6
+     */
+    public void setReservationCode(String reservationCode) {
+        this.reservationCode = reservationCode;
     }
 
     public Integer getPriority() {
@@ -142,6 +170,17 @@ public class DeviceAllocationRequest {
 
         public Builder devicePoolId(String devicePoolId) {
             req.setDevicePoolId(devicePoolId);
+            return this;
+        }
+
+        /**
+         * @param reservationCode code of the reservation this allocation consumes
+         * @return this builder
+         * @see DeviceAllocationRequest#setReservationCode(String)
+         * @since 1.1.6
+         */
+        public Builder reservationCode(String reservationCode) {
+            req.setReservationCode(reservationCode);
             return this;
         }
 
