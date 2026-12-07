@@ -247,8 +247,12 @@ The server rejects the request when:
 
 #### `client.reservations().list(ReservationSearchRequest)`
 
-Returns only your client's reservations. Filters: `SERIAL`, `RESERVATION_CODE`, `STATUS`, `USAGE`.
-The server sorts by `ID` only.
+Returns only your client's reservations. Filters: `SERIAL`, `RESERVATION_CODE`, `STATUS`, `USAGE`,
+`STARTS_AT`, `ENDS_AT`. The server sorts by `ID` only.
+
+`STARTS_AT` and `ENDS_AT` take an `Instant`, sent in ISO-8601 UTC (`2026-12-03T10:00:00Z`), and are
+used with `GREATER_THAN` or `LESS_THAN`. Reservations that overlap `[from, to)` are
+`STARTS_AT LESS_THAN to` and `ENDS_AT GREATER_THAN from`.
 
 ```java
 import io.testinium.devicepark.model.common.SearchOperation;
@@ -256,10 +260,12 @@ import io.testinium.devicepark.model.reservations.ReservationFilter;
 import io.testinium.devicepark.model.reservations.ReservationSearchRequest;
 import io.testinium.devicepark.model.reservations.ReservationStatus;
 
+// Scheduled reservations of a device that have not ended yet
 PageDto<Reservation> scheduled = client.reservations().list(
         ReservationSearchRequest.builder()
                 .addFilter(ReservationFilter.SERIAL, "R58M123ABC", SearchOperation.EQUAL)
                 .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+                .addFilter(ReservationFilter.ENDS_AT, Instant.now(), SearchOperation.GREATER_THAN)
                 .build()
 );
 ```

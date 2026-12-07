@@ -21,6 +21,7 @@ import java.util.List;
  *         .page(0).size(50)
  *         .addFilter(ReservationFilter.SERIAL, "R58M123ABC", SearchOperation.EQUAL)
  *         .addFilter(ReservationFilter.STATUS, ReservationStatus.SCHEDULED, SearchOperation.EQUAL)
+ *         .addFilter(ReservationFilter.ENDS_AT, Instant.now(), SearchOperation.GREATER_THAN)
  *         .build();
  * </pre>
  *
