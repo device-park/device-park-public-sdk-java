@@ -13,6 +13,7 @@ import io.testinium.devicepark.model.devices.DeviceFilter;
 import io.testinium.devicepark.model.devices.DeviceFilterRequest;
 import io.testinium.devicepark.model.devices.ListDevicesRequest;
 import io.testinium.devicepark.model.pools.Pool;
+import io.testinium.devicepark.model.sessions.StreamUrl;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,14 +22,17 @@ import java.util.Map;
 /**
  * API service for device management (devices) operations.
  *
- * <p>Used to list devices visible to the authorized client and fetch details
- * by serial number.</p>
+ * <p>Used to list devices visible to the authorized client, fetch details
+ * by serial number, and request a one-time screen stream ticket for a private device.</p>
  *
  * <p>Obtain instances of this service via {@link
  * DeviceParkApiClient#devices()}.</p>
  *
  * <h2>Endpoint Base Path</h2>
- * <p>{@code /management/api/v2/public/devices}</p>
+ * <ul>
+ *   <li>Devices: {@code /management/api/v2/public/devices}</li>
+ *   <li>Screen stream ticket: {@code /management/api/v2/public/devices/{serial}/stream-ticket}</li>
+ * </ul>
  *
  * @since 1.0.0
  */
@@ -132,5 +136,29 @@ public final class DevicesApi {
         String response = deviceParkHttpClient.get("/management/api/v1/public/devices/" + serial, null);
         return JsonMapper.fromJson(response.getBytes(), new TypeReference<Device>() {
         });
+    }
+
+    /**
+     * Returns a one-time WebSocket URL for watching the screen of a private device.
+     *
+     * <p>The URL contains a single-use ticket and does not include an access token.
+     * Each call creates a new ticket. Do not reuse a returned URL, including after a
+     * failed connection attempt. The returned URL must not be logged.</p>
+     *
+     * <p>The device must be assigned to the caller and must not be marked public.</p>
+     *
+     * @param serial device to watch
+     * @return complete {@code wss} URL including the ticket query parameter
+     */
+    public String streamTicketUrl(String serial) {
+        if (serial == null || serial.trim().isEmpty()) {
+            throw new IllegalArgumentException("serial cannot be null or empty");
+        }
+        String response = deviceParkHttpClient.post(DEVICES_PATH + "/" + serial + "/stream-ticket", null, null);
+        StreamUrl streamUrl = JsonMapper.fromJson(response, StreamUrl.class);
+        if (streamUrl.url() == null || streamUrl.url().trim().isEmpty()) {
+            throw new IllegalStateException("stream ticket URL is empty");
+        }
+        return streamUrl.url();
     }
 }
