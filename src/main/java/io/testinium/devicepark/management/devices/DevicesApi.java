@@ -149,6 +149,7 @@ public final class DevicesApi {
      *
      * @param serial device to watch
      * @return complete {@code wss} URL including the ticket query parameter
+     * @since 1.1.7
      */
     public String streamTicketUrl(String serial) {
         if (serial == null || serial.trim().isEmpty()) {
