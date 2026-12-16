@@ -15,6 +15,7 @@ import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
@@ -23,8 +24,10 @@ import org.apache.hc.core5.http.io.entity.InputStreamEntity;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.util.Timeout;
 
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +52,7 @@ import java.util.Optional;
  *   <li>Adding {@code Authorization} header to each request</li>
  *   <li>JSON, multipart, {@code application/octet-stream} stream
  *       and byte upload support</li>
+ *   <li>{@code application/octet-stream} download as an open {@link InputStream}</li>
  *   <li>Throwing non-2xx HTTP responses as {@link IOException}</li>
  * </ul>
  *
@@ -332,6 +336,25 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
     }
 
     /**
+     * {@code application/octet-stream} gövdesini belleğe almadan açar.
+     *
+     * <p>Dönen stream kapatılınca HTTP yanıtı da kapanır. Çağıran taraf
+     * stream'i kapatmak zorundadır.</p>
+     *
+     * @param path    endpoint path'i
+     * @param headers ek HTTP header'ları ({@code null} olabilir); {@code Accept} buradan verilir
+     * @return açık response stream'i
+     * @throws RuntimeException ağ hatası veya 2xx olmayan yanıt durumunda
+     */
+    public InputStream openStream(String path, Map<String, String> headers) {
+        try {
+            return executeWithTokenRetry(() -> openStreamOnce(path, headers));
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to execute GET (stream) request for path: " + path, e);
+        }
+    }
+
+    /**
      * Binary içerik (örn. log dosyası, ekran kaydı) için {@code GET} isteği yapar.
      *
      * @param path endpoint path'i
@@ -347,6 +370,69 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
             });
         } catch (IOException e) {
             throw new RuntimeException("Failed to execute GET (bytes) request for path: " + path, e);
+        }
+    }
+
+    private InputStream openStreamOnce(String path, Map<String, String> headers) throws IOException {
+        HttpGet request = new HttpGet(buildUrl(path));
+        addHeaders(request, headers);
+        ClassicHttpResponse response = httpClient.execute(request);
+        boolean handedOff = false;
+        try {
+            int status = response.getCode();
+            if (status >= 200 && status < 300) {
+                HttpEntity entity = response.getEntity();
+                InputStream body = entity != null ? entity.getContent() : new ByteArrayInputStream(new byte[0]);
+                handedOff = true;
+                return new ResponseClosingInputStream(body, response);
+            }
+            String responseBody = readErrorBody(response);
+            if (status == 401) {
+                throw new UnauthorizedHttpException(status, responseBody);
+            }
+            throw new IOException("HTTP Request Failed with status: " + status + " body: " + responseBody);
+        } finally {
+            if (!handedOff) {
+                response.close();
+            }
+        }
+    }
+
+    /**
+     * Closes the HTTP response when the caller closes the body stream.
+     */
+    private static final class ResponseClosingInputStream extends FilterInputStream {
+
+        private final ClassicHttpResponse response;
+        private boolean closed;
+
+        ResponseClosingInputStream(InputStream in, ClassicHttpResponse response) {
+            super(in);
+            this.response = response;
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            try {
+                super.close();
+            } finally {
+                response.close();
+            }
+        }
+    }
+
+    private static String readErrorBody(ClassicHttpResponse response) throws IOException {
+        if (response.getEntity() == null) {
+            return null;
+        }
+        try {
+            return EntityUtils.toString(response.getEntity());
+        } catch (org.apache.hc.core5.http.ParseException e) {
+            throw new IOException("Failed to read error response body", e);
         }
     }
 
