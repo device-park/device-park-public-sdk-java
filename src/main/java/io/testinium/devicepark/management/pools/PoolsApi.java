@@ -12,6 +12,7 @@ import io.testinium.devicepark.model.pools.ListPoolsRequest;
 import io.testinium.devicepark.model.pools.Pool;
 import io.testinium.devicepark.model.pools.PoolFilter;
 import io.testinium.devicepark.model.pools.PoolFilterRequest;
+import io.testinium.devicepark.model.pools.PoolSettings;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -162,6 +163,44 @@ public final class PoolsApi {
     }
 
     /**
+     * Reads the settings of a pool owned by the authenticated client.
+     *
+     * <p>The returned object carries {@code reservationEnabled} and any later
+     * pool settings added to the same document.</p>
+     *
+     * @param poolId the pool ID
+     * @return the pool settings
+     * @throws IllegalArgumentException if {@code poolId} is null or empty
+     * @since 1.1.7
+     */
+    public PoolSettings settings(String poolId) {
+        requirePoolId(poolId);
+        String response = deviceParkHttpClient.get(POOLS_PATH + "/" + poolId + "/settings");
+        return JsonMapper.fromJson(response.getBytes(), new TypeReference<PoolSettings>() {
+        });
+    }
+
+    /**
+     * Enables or disables reservation on a pool owned by the authenticated client.
+     *
+     * <p>Other settings on the pool are left unchanged. The response is the settings
+     * document after the update, including {@code reservationEnabled}.</p>
+     *
+     * @param poolId  the pool ID
+     * @param enabled {@code true} to allow reservations on this pool, {@code false} to disable them
+     * @return the pool settings after the update
+     * @throws IllegalArgumentException if {@code poolId} is null or empty
+     * @since 1.1.7
+     */
+    public PoolSettings setReservationEnabled(String poolId, boolean enabled) {
+        requirePoolId(poolId);
+        String body = JsonMapper.toJson(new PoolSettings(enabled));
+        String response = deviceParkHttpClient.put(POOLS_PATH + "/" + poolId + "/settings", body, null);
+        return JsonMapper.fromJson(response.getBytes(), new TypeReference<PoolSettings>() {
+        });
+    }
+
+    /**
      * Adds devices to the given pool by serial number.
      *
      * @param poolId  the target pool ID
@@ -197,10 +236,14 @@ public final class PoolsApi {
         });
     }
 
-    private static void validatePoolIdAndSerials(String poolId, List<String> serials) {
+    private static void requirePoolId(String poolId) {
         if (poolId == null || poolId.trim().isEmpty()) {
             throw new IllegalArgumentException("poolId cannot be null or empty");
         }
+    }
+
+    private static void validatePoolIdAndSerials(String poolId, List<String> serials) {
+        requirePoolId(poolId);
         if (serials == null || serials.isEmpty()) {
             throw new IllegalArgumentException("serials cannot be null or empty");
         }
