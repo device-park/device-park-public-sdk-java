@@ -1,12 +1,6 @@
 package io.testinium.devicepark.applications;
 
-import java.io.InputStream;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 import com.fasterxml.jackson.core.type.TypeReference;
-
 import io.testinium.devicepark.DeviceParkApiClient;
 import io.testinium.devicepark.client.DeviceParkHttpClient;
 import io.testinium.devicepark.core.json.JsonMapper;
@@ -15,6 +9,12 @@ import io.testinium.devicepark.model.applications.ApplicationFilterRequest;
 import io.testinium.devicepark.model.applications.ApplicationPaginationRequest;
 import io.testinium.devicepark.model.common.PageDto;
 import io.testinium.devicepark.model.common.Sorting;
+
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * API service for mobile application (APK/IPA) management.
@@ -150,6 +150,33 @@ public final class ApplicationApi {
             throw new IllegalArgumentException("fileKey cannot be null or empty");
         }
         deviceParkHttpClient.delete(APPLICATION_PATH + "/" + fileKey, null);
+    }
+
+    /**
+     * Downloads the application file as an {@code application/octet-stream}.
+     *
+     * <p>The caller owns the returned stream and must close it
+     * (try-with-resources is recommended). Only an application owned by the
+     * authenticated client can be downloaded.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>
+     * try (InputStream in = client.applications().download(fileKey)) {
+     *     Files.copy(in, Paths.get("app.apk"));
+     * }
+     * </pre>
+     *
+     * @param fileKey the key returned by upload or list
+     * @return the file bytes as a stream
+     * @throws IllegalArgumentException if {@code fileKey} is empty/null
+     * @since 1.1.7
+     */
+    public InputStream download(String fileKey) {
+        if (fileKey == null || fileKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("fileKey cannot be null or empty");
+        }
+        return deviceParkHttpClient.openStream(APPLICATION_PATH + "/" + fileKey,
+                Collections.singletonMap("Accept", "application/octet-stream"));
     }
 
     private static void validateVersion(String version) {
