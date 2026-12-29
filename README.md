@@ -187,6 +187,21 @@ PageDto<Device> result = client.devices().list(
 | `sortBy`    | `"ID"`  |
 | `direction` | `DESC`  |
 
+#### Battery and Storage Information
+
+Every `Device` carries the last reported battery and storage values (since 1.1.9).
+Each value is `null` when the device has not reported it.
+
+```java
+client.devices().list().data().forEach(device ->
+        System.out.println(device.serial()
+                + " battery=" + device.batteryLevel()     // 0-100
+                + " total=" + device.totalSpace()         // e.g. "112.3GB"
+                + " free=" + device.freeSpace()
+                + " used=" + device.usedSpace())
+);
+```
+
 #### Fetching All Devices with Pagination
 
 ```java
