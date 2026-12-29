@@ -307,6 +307,47 @@ allocation is accepted when the next reservation starts within 5 minutes.
 
 ---
 
+### Applications
+
+#### `client.applications().install(String deviceSerial, String fileKey)`
+
+Installs an uploaded APK or IPA on one of your **private** devices without starting a session (since 1.1.8).
+The server chooses the method (`MDM`, `ZSIGN` or `ADB`). The call blocks until the installation finishes and
+can take several minutes. Call it once per device.
+
+```java
+try{
+ApplicationInstallResult result = client.applications().install("device-serial", "file-key");
+    System.out.
+
+println("Installed with "+result.installMethod());
+        }catch(
+ApplicationInstallException e){
+        System.err.
+
+println(e.error() +": "+e.
+
+getMessage());
+        }
+```
+
+| `ApplicationInstallError`      | Meaning                                             |
+|--------------------------------|-----------------------------------------------------|
+| `DEVICE_NOT_FOUND`             | Device does not exist or is not assigned to you     |
+| `PUBLIC_DEVICE_NOT_SUPPORTED`  | Only private devices are supported                  |
+| `DEVICE_OFFLINE`               | Device is offline                                   |
+| `DEVICE_BUSY`                  | Device is in use, reserved or already installing    |
+| `PLATFORM_MISMATCH`            | For example an APK on an iOS device                 |
+| `APPLICATION_NOT_FOUND`        | No application of yours has this `fileKey`          |
+| `DEVICE_NOT_PROVISIONED`       | iOS device without MDM assignment or certificate    |
+| `APPLICATION_METADATA_MISSING` | IPA lacks the bundle id, version or title MDM needs |
+| `SIGNING_FAILED`               | The IPA could not be signed                         |
+| `INSTALLATION_FAILED`          | The device rejected the installation                |
+| `TIMEOUT`                      | No outcome in time                                  |
+| `UNKNOWN`                      | Any other response; see `statusCode()`              |
+
+---
+
 ## Model Reference
 
 ### `Device`
@@ -345,9 +386,10 @@ Generic wrapper for paginated API responses.
 
 The SDK reports error conditions using the following exception types:
 
-| Exception                  | Description                                                        |
-|----------------------------|--------------------------------------------------------------------|
-| `IllegalArgumentException` | Thrown when client is built without providing required credentials |
+| Exception                     | Description                                                        |
+|-------------------------------|--------------------------------------------------------------------|
+| `IllegalArgumentException`    | Thrown when client is built without providing required credentials |
+| `ApplicationInstallException` | Thrown when `applications().install` is refused or fails           |
 
 ```java
 import io.testinium.devicepark.DeviceParkApiClient;
