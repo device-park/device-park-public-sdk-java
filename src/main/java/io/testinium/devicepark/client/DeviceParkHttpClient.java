@@ -14,6 +14,7 @@ import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
@@ -66,6 +67,8 @@ import java.util.Optional;
  */
 public class DeviceParkHttpClient extends AbstractApiService implements Closeable {
 
+    private static final int MAX_CONNECTIONS = 50;
+
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private final String baseUrl;
@@ -89,6 +92,11 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
                 .build();
 
         this.httpClient = HttpClients.custom()
+                // The default of 5 connections per host would queue parallel installs, which run for minutes.
+                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                        .setMaxConnPerRoute(MAX_CONNECTIONS)
+                        .setMaxConnTotal(MAX_CONNECTIONS)
+                        .build())
                 .setDefaultRequestConfig(requestConfig)
                 .build();
     }
@@ -184,6 +192,28 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
                 if (body != null) {
                     request.setEntity(new StringEntity(body, ContentType.APPLICATION_JSON));
                 }
+                return execute(request);
+            });
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to execute POST request for path: " + path, e);
+        }
+    }
+
+    /**
+     * POSTs a JSON body and waits up to {@code responseTimeoutSeconds} for the answer, for requests that take
+     * longer than the client's configured timeout.
+     *
+     * @throws RuntimeException wrapping an {@link HttpStatusException} for a non-successful status
+     */
+    public String postAwaiting(String path, String body, int responseTimeoutSeconds) {
+        try {
+            return executeWithTokenRetry(() -> {
+                HttpPost request = new HttpPost(buildUrl(path));
+                addHeaders(request, null);
+                request.setEntity(new StringEntity(body, ContentType.APPLICATION_JSON));
+                request.setConfig(RequestConfig.custom()
+                        .setResponseTimeout(Timeout.ofSeconds(responseTimeoutSeconds))
+                        .build());
                 return execute(request);
             });
         } catch (IOException e) {
@@ -390,7 +420,7 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
             if (status == 401) {
                 throw new UnauthorizedHttpException(status, responseBody);
             }
-            throw new IOException("HTTP Request Failed with status: " + status + " body: " + responseBody);
+            throw new HttpStatusException(status, responseBody);
         } finally {
             if (!handedOff) {
                 response.close();
@@ -446,8 +476,7 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
             if (status == 401) {
                 throw new UnauthorizedHttpException(status, new String(body, StandardCharsets.UTF_8));
             }
-            throw new IOException("HTTP Request Failed with status: " + status
-                    + " body: " + new String(body, StandardCharsets.UTF_8));
+            throw new HttpStatusException(status, new String(body, StandardCharsets.UTF_8));
         });
     }
 
@@ -461,7 +490,7 @@ public class DeviceParkHttpClient extends AbstractApiService implements Closeabl
             if (status == 401) {
                 throw new UnauthorizedHttpException(status, responseBody);
             }
-            throw new IOException("HTTP Request Failed with status: " + status + " body: " + responseBody);
+            throw new HttpStatusException(status, responseBody);
         });
     }
 

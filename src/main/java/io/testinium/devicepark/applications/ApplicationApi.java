@@ -1,16 +1,21 @@
 package io.testinium.devicepark.applications;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.testinium.devicepark.DeviceParkApiClient;
 import io.testinium.devicepark.client.DeviceParkHttpClient;
+import io.testinium.devicepark.client.HttpStatusException;
 import io.testinium.devicepark.core.json.JsonMapper;
 import io.testinium.devicepark.model.applications.Application;
 import io.testinium.devicepark.model.applications.ApplicationFilterRequest;
+import io.testinium.devicepark.model.applications.ApplicationInstallResult;
 import io.testinium.devicepark.model.applications.ApplicationPaginationRequest;
 import io.testinium.devicepark.model.common.PageDto;
 import io.testinium.devicepark.model.common.Sorting;
 
 import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +38,13 @@ import java.util.Map;
 public final class ApplicationApi {
 
     private static final String APPLICATION_PATH = "/storage/api/v1/public/applications";
+
+    private static final String DEVICE_PATH = "/management/api/v1/public/devices/";
+
+    /**
+     * Covers the longest server-side installation (signing and upload to the device).
+     */
+    private static final int INSTALL_TIMEOUT_SECONDS = 15 * 60;
 
     private final DeviceParkHttpClient deviceParkHttpClient;
 
@@ -186,5 +198,64 @@ public final class ApplicationApi {
         if (version.length() > 50) {
             throw new IllegalArgumentException("version length must be at most 50 characters");
         }
+    }
+
+    /**
+     * Installs an uploaded APK or IPA on a private device of the client, without starting a session.
+     *
+     * <p>The server picks the installation method. The call blocks until the installation has finished,
+     * which can take several minutes, and waits up to 15 minutes regardless of the client's configured
+     * timeout. To install on several devices, call it once per device.</p>
+     *
+     * @param deviceSerial serial number of the target device
+     * @param fileKey      key of an application uploaded by this client
+     * @return the successful installation
+     * @throws IllegalArgumentException    if an argument is blank
+     * @throws ApplicationInstallException if the server refused or failed the installation
+     * @since 1.1.8
+     */
+    public ApplicationInstallResult install(String deviceSerial, String fileKey) {
+        requireText(deviceSerial, "deviceSerial");
+        requireText(fileKey, "fileKey");
+
+        String body = JsonMapper.toJson(Collections.singletonMap("fileKey", fileKey));
+        try {
+            String response = deviceParkHttpClient.postAwaiting(
+                    DEVICE_PATH + encodePathSegment(deviceSerial) + "/apps", body, INSTALL_TIMEOUT_SECONDS);
+            return JsonMapper.fromJson(response, ApplicationInstallResult.class);
+        } catch (RuntimeException e) {
+            if (e.getCause() instanceof HttpStatusException) {
+                throw toInstallException((HttpStatusException) e.getCause());
+            }
+            throw e;
+        }
+    }
+
+    private static void requireText(String value, String name) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(name + " cannot be null or empty");
+        }
+    }
+
+    private static String encodePathSegment(String value) {
+        try {
+            return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static ApplicationInstallException toInstallException(HttpStatusException cause) {
+        String code = null;
+        String message = null;
+        try {
+            JsonNode error = JsonMapper.get().readTree(cause.responseBody());
+            code = error.hasNonNull("errorCode") ? error.get("errorCode").asText() : null;
+            message = error.hasNonNull("errorMessage") ? error.get("errorMessage").asText() : null;
+        } catch (Exception ignored) {
+            // A proxy or gateway answered: there is no error body to read.
+        }
+        return new ApplicationInstallException(ApplicationInstallError.fromCode(code), cause.statusCode(), code,
+                message != null ? message : cause.getMessage(), cause);
     }
 }
