@@ -92,7 +92,7 @@ public final class Device {
 
     /**
      * @return battery level between 0 and 100, or {@code null} if the device has not reported it
-     * @since 1.1.9
+     * @since 1.1.8
      */
     public Integer batteryLevel() {
         return batteryLevel;
@@ -100,7 +100,7 @@ public final class Device {
 
     /**
      * @return total storage with its unit (e.g. {@code "112.3GB"}), or {@code null} if not reported
-     * @since 1.1.9
+     * @since 1.1.8
      */
     public String totalSpace() {
         return totalSpace;
@@ -108,7 +108,7 @@ public final class Device {
 
     /**
      * @return free storage with its unit (e.g. {@code "94.9GB"}), or {@code null} if not reported
-     * @since 1.1.9
+     * @since 1.1.8
      */
     public String freeSpace() {
         return freeSpace;
@@ -116,7 +116,7 @@ public final class Device {
 
     /**
      * @return used storage with its unit (e.g. {@code "17.4GB"}), or {@code null} if not reported
-     * @since 1.1.9
+     * @since 1.1.8
      */
     public String usedSpace() {
         return usedSpace;

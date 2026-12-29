@@ -189,7 +189,7 @@ PageDto<Device> result = client.devices().list(
 
 #### Battery and Storage Information
 
-Every `Device` carries the last reported battery and storage values (since 1.1.9).
+Every `Device` carries the last reported battery and storage values (since 1.1.8).
 Each value is `null` when the device has not reported it.
 
 ```java
