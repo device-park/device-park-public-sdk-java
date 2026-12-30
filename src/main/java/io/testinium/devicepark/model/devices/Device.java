@@ -23,6 +23,20 @@ public final class Device {
     private final String state;
     private final Boolean isSimulator;
     private final Boolean isPublic;
+    private final Integer batteryLevel;
+    private final String totalSpace;
+    private final String freeSpace;
+    private final String usedSpace;
+
+    /**
+     * Creates a device without battery and storage information.
+     */
+    public Device(Long id, String serial, String marketName, String model, String manufacturer,
+                  String platform, String platformVersion, String version, String state,
+                  Boolean isSimulator, Boolean isPublic) {
+        this(id, serial, marketName, model, manufacturer, platform, platformVersion, version, state,
+                isSimulator, isPublic, null, null, null, null);
+    }
 
     @JsonCreator
     public Device(
@@ -36,7 +50,11 @@ public final class Device {
             @JsonProperty("version") String version,
             @JsonProperty("state") String state,
             @JsonProperty("isSimulator") Boolean isSimulator,
-            @JsonProperty("isPublic") Boolean isPublic) {
+            @JsonProperty("isPublic") Boolean isPublic,
+            @JsonProperty("batteryLevel") Integer batteryLevel,
+            @JsonProperty("totalSpace") String totalSpace,
+            @JsonProperty("freeSpace") String freeSpace,
+            @JsonProperty("usedSpace") String usedSpace) {
         this.id = id;
         this.serial = serial;
         this.marketName = marketName;
@@ -48,6 +66,10 @@ public final class Device {
         this.state = state;
         this.isSimulator = isSimulator;
         this.isPublic = isPublic;
+        this.batteryLevel = batteryLevel;
+        this.totalSpace = totalSpace;
+        this.freeSpace = freeSpace;
+        this.usedSpace = usedSpace;
     }
 
     public Long id() { return id; }
@@ -68,6 +90,38 @@ public final class Device {
         return isPublic;
     }
 
+    /**
+     * @return battery level between 0 and 100, or {@code null} if the device has not reported it
+     * @since 1.1.8
+     */
+    public Integer batteryLevel() {
+        return batteryLevel;
+    }
+
+    /**
+     * @return total storage with its unit (e.g. {@code "112.3GB"}), or {@code null} if not reported
+     * @since 1.1.8
+     */
+    public String totalSpace() {
+        return totalSpace;
+    }
+
+    /**
+     * @return free storage with its unit (e.g. {@code "94.9GB"}), or {@code null} if not reported
+     * @since 1.1.8
+     */
+    public String freeSpace() {
+        return freeSpace;
+    }
+
+    /**
+     * @return used storage with its unit (e.g. {@code "17.4GB"}), or {@code null} if not reported
+     * @since 1.1.8
+     */
+    public String usedSpace() {
+        return usedSpace;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -85,7 +139,9 @@ public final class Device {
     public String toString() {
         return "Device(id=" + id + ", serial=" + serial
                 + ", model=" + model + ", platform=" + platform + " " + platformVersion
-                + ", state=" + state + ", isSimulator=" + isSimulator + ", isPublic=" + isPublic + ")";
+                + ", state=" + state + ", isSimulator=" + isSimulator + ", isPublic=" + isPublic
+                + ", batteryLevel=" + batteryLevel + ", totalSpace=" + totalSpace
+                + ", freeSpace=" + freeSpace + ", usedSpace=" + usedSpace + ")";
     }
 }
 
