@@ -224,6 +224,28 @@ do {
 } while (!current.isLast());
 ```
 
+#### `client.devices().apps(String serial)` and `apps(String serial, ListDeviceAppsRequest)`
+
+Lists the applications installed on a device assigned to you (since 1.1.8).
+
+```java
+PageDto<DeviceApp> apps = client.devices().apps("R58M123ABC");
+
+PageDto<DeviceApp> userApps = client.devices().apps(
+        "R58M123ABC",
+        ListDeviceAppsRequest.builder()
+                .page(0)
+                .size(50)
+                .addFilter(DeviceAppFilter.IS_DEFAULT, false, SearchOperation.EQUAL)
+                .build());
+
+userApps.data().forEach(app -> System.out.println(app.bundleIdentifier()));
+```
+
+Available filters: `BUNDLE_IDENTIFIER`, `IS_DEFAULT`, `FILE_KEY`.
+
+`DeviceApp` fields: `id`, `bundleIdentifier`, `fullyInstalled`, `installedAt`, `updatedAt`, `isDefault`.
+
 ### Reservations
 
 A reservation holds a device for your client during a future time window. While the window is
