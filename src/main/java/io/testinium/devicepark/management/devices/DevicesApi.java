@@ -9,12 +9,17 @@ import io.testinium.devicepark.model.common.PageDto;
 import io.testinium.devicepark.model.common.SearchOperation;
 import io.testinium.devicepark.model.common.Sorting;
 import io.testinium.devicepark.model.devices.Device;
+import io.testinium.devicepark.model.devices.DeviceApp;
+import io.testinium.devicepark.model.devices.DeviceAppFilterRequest;
 import io.testinium.devicepark.model.devices.DeviceFilter;
 import io.testinium.devicepark.model.devices.DeviceFilterRequest;
+import io.testinium.devicepark.model.devices.ListDeviceAppsRequest;
 import io.testinium.devicepark.model.devices.ListDevicesRequest;
 import io.testinium.devicepark.model.pools.Pool;
 import io.testinium.devicepark.model.sessions.StreamUrl;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +28,7 @@ import java.util.Map;
  * API service for device management (devices) operations.
  *
  * <p>Used to list devices visible to the authorized client, fetch details
- * by serial number, and request a one-time screen stream ticket for a private device.</p>
+ * by serial number, list the applications installed on a device, and request a one-time screen stream ticket for a private device.</p>
  *
  * <p>Obtain instances of this service via {@link
  * DeviceParkApiClient#devices()}.</p>
@@ -31,6 +36,7 @@ import java.util.Map;
  * <h2>Endpoint Base Path</h2>
  * <ul>
  *   <li>Devices: {@code /management/api/v2/public/devices}</li>
+ *   <li>Installed applications: {@code /management/api/v1/public/devices/{serial}/apps}</li>
  *   <li>Screen stream ticket: {@code /management/api/v2/public/devices/{serial}/stream-ticket}</li>
  * </ul>
  *
@@ -136,6 +142,67 @@ public final class DevicesApi {
         String response = deviceParkHttpClient.get("/management/api/v1/public/devices/" + serial, null);
         return JsonMapper.fromJson(response.getBytes(), new TypeReference<Device>() {
         });
+    }
+
+    /**
+     * Lists the applications installed on a device, using default pagination.
+     *
+     * @param serial the device's unique serial number
+     * @return a single page of {@link DeviceApp}
+     * @since 1.1.8
+     */
+    public PageDto<DeviceApp> apps(String serial) {
+        return apps(serial, null);
+    }
+
+    /**
+     * Lists the applications installed on a device in a paginated manner.
+     *
+     * <p>The device must be assigned to the caller, otherwise the server
+     * responds with {@code 404}.</p>
+     *
+     * @param serial  the device's unique serial number
+     * @param request pagination/sorting/filters; if {@code null},
+     *                default values are used
+     * @return a single page of {@link DeviceApp}
+     * @since 1.1.8
+     */
+    public PageDto<DeviceApp> apps(String serial, ListDeviceAppsRequest request) {
+        if (serial == null || serial.trim().isEmpty()) {
+            throw new IllegalArgumentException("serial cannot be null or empty");
+        }
+        ListDeviceAppsRequest req = request != null ? request : ListDeviceAppsRequest.builder().build();
+        Sorting s = req.getSorting();
+
+        Map<String, Object> qs = new LinkedHashMap<>();
+        qs.put("sorting.page", s.getPage());
+        qs.put("sorting.size", s.getSize());
+        qs.put("sorting.sortBy", s.getSortBy());
+        qs.put("sorting.direction", s.getDirection() != null ? s.getDirection().name() : null);
+
+        int filterIndex = 0;
+        for (DeviceAppFilterRequest filter : req.getFilters()) {
+            if (filter == null) {
+                continue;
+            }
+            qs.put("filters[" + filterIndex + "].key", filter.getKey());
+            qs.put("filters[" + filterIndex + "].value", filter.getValue());
+            qs.put("filters[" + filterIndex + "].operation", filter.getOperation());
+            filterIndex++;
+        }
+
+        String path = "/management/api/v1/public/devices/" + encodePathSegment(serial) + "/apps";
+        String response = deviceParkHttpClient.get(path, qs);
+        return JsonMapper.fromJson(response.getBytes(), new TypeReference<PageDto<DeviceApp>>() {
+        });
+    }
+
+    private static String encodePathSegment(String value) {
+        try {
+            return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
